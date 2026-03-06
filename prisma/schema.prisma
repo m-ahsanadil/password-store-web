@@ -1,0 +1,58 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id                  String   @id @default(uuid())
+  email               String   @unique
+  masterPasswordHash  String   @map("master_password_hash")
+  passwordSalt        String   @map("password_salt")
+  recoveryKeyHash     String   @map("recovery_key_hash")
+  recoveryKeySalt     String   @map("recovery_key_salt")
+  failedLoginAttempts Int      @default(0) @map("failed_login_attempts")
+  lockedUntil         DateTime? @map("locked_until")
+  isActive            Boolean  @default(true) @map("is_active")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+  lastLoginAt         DateTime? @map("last_login_at")
+
+  vaults Vault[]
+
+  @@map("users")
+}
+
+model Vault {
+  id                String   @id @default(uuid())
+  userId            String   @map("user_id")
+  name              String
+  encryptedVaultKey String   @map("encrypted_vault_key")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  credentials Credential[]
+
+  @@map("vaults")
+}
+
+model Credential {
+  id                    String   @id @default(uuid())
+  vaultId               String   @map("vault_id")
+  encryptedPlatformName String   @map("encrypted_platform_name")
+  encryptedUsername      String   @map("encrypted_username")
+  encryptedPassword     String   @map("encrypted_password")
+  encryptedUrl          String   @map("encrypted_url")
+  encryptedNotes        String   @default("") @map("encrypted_notes")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+  lastUsedAt            DateTime? @map("last_used_at")
+
+  vault Vault @relation(fields: [vaultId], references: [id], onDelete: Cascade)
+
+  @@map("credentials")
+}
