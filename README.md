@@ -106,7 +106,7 @@ Not protected against:
 - Vault names are stored in plaintext.
 - Changing `JWT_SECRET` signs everyone out and changes the fake salts
   returned for unknown emails.
-- The middleware only checks that a session cookie is present; each API
+- The proxy (`src/proxy.ts`) only checks that a session cookie is present; each API
   route verifies the token itself.
 
 ## Setup
