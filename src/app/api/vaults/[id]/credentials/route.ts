@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readJsonObject } from "@/lib/request";
 import { prisma } from "@/lib/db";
 import { getAuthenticatedUser } from "@/lib/auth";
 import {
@@ -77,14 +78,17 @@ export async function POST(
       );
     }
 
-    const body = await request.json();
+    const parsed = await readJsonObject(request);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.body;
     const {
       encryptedPlatformName,
       encryptedUsername,
       encryptedPassword,
-      encryptedUrl,
-      encryptedNotes,
     } = body;
+    // URL and notes are optional; missing or null means empty.
+    const encryptedUrl = body.encryptedUrl ?? "";
+    const encryptedNotes = body.encryptedNotes ?? "";
 
     if (!encryptedPlatformName || !encryptedUsername || !encryptedPassword) {
       return NextResponse.json(
@@ -93,14 +97,13 @@ export async function POST(
       );
     }
 
-    const fields = [
-      encryptedPlatformName,
-      encryptedUsername,
-      encryptedPassword,
-      encryptedUrl ?? "",
-      encryptedNotes ?? "",
-    ];
-    if (!fields.every((f) => isBoundedString(f, ENCRYPTED_FIELD_MAX_LENGTH))) {
+    if (
+      !isBoundedString(encryptedPlatformName, ENCRYPTED_FIELD_MAX_LENGTH) ||
+      !isBoundedString(encryptedUsername, ENCRYPTED_FIELD_MAX_LENGTH) ||
+      !isBoundedString(encryptedPassword, ENCRYPTED_FIELD_MAX_LENGTH) ||
+      !isBoundedString(encryptedUrl, ENCRYPTED_FIELD_MAX_LENGTH) ||
+      !isBoundedString(encryptedNotes, ENCRYPTED_FIELD_MAX_LENGTH)
+    ) {
       return NextResponse.json(
         { success: false, error: "Credential fields are invalid" },
         { status: 400 }
@@ -113,8 +116,8 @@ export async function POST(
         encryptedPlatformName,
         encryptedUsername,
         encryptedPassword,
-        encryptedUrl: encryptedUrl || "",
-        encryptedNotes: encryptedNotes || "",
+        encryptedUrl,
+        encryptedNotes,
       },
     });
 

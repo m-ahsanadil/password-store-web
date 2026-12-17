@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readJsonObject } from "@/lib/request";
 import bcryptjs from "bcryptjs";
 import { prisma } from "@/lib/db";
 import { createToken, setAuthCookie } from "@/lib/auth";
@@ -30,9 +31,11 @@ function loginFailed() {
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const email = normalizeEmail(body?.email);
-    const authHash: unknown = body?.authHash;
+    const parsed = await readJsonObject(request);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.body;
+    const email = normalizeEmail(body.email);
+    const authHash: unknown = body.authHash;
 
     if (
       !email ||

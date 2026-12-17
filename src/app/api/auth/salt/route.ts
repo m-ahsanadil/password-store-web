@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readJsonObject } from "@/lib/request";
 import { prisma } from "@/lib/db";
 import { deriveDecoySalt } from "@/lib/decoy-salt";
 import { normalizeEmail } from "@/utils/validators";
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const email = normalizeEmail(body?.email);
+    const parsed = await readJsonObject(request);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.body;
+    const email = normalizeEmail(body.email);
 
     if (!email) {
       return NextResponse.json(

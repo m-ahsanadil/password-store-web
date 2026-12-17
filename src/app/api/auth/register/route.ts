@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readJsonObject } from "@/lib/request";
 import bcryptjs from "bcryptjs";
 import { prisma } from "@/lib/db";
 import {
@@ -16,16 +17,25 @@ const BCRYPT_ROUNDS = 12;
 // sent by older clients are ignored.
 const NO_RECOVERY_KEY = "";
 
+function isAuthField(value: unknown): value is string {
+  return isBoundedString(value, AUTH_FIELD_MAX_LENGTH) && value !== "";
+}
+
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
+    const parsed = await readJsonObject(request);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.body;
     const { email, authHash, passwordSalt } = body;
 
     // Validate email
-    const emailValidation =
-      typeof email === "string" && email.length <= EMAIL_MAX_LENGTH
-        ? validateEmail(email)
-        : { valid: false, errors: ["Enter a valid email"] };
+    if (typeof email !== "string" || email.length > EMAIL_MAX_LENGTH) {
+      return NextResponse.json(
+        { success: false, error: "Enter a valid email" },
+        { status: 400 }
+      );
+    }
+    const emailValidation = validateEmail(email);
     if (!emailValidation.valid) {
       return NextResponse.json(
         { success: false, error: emailValidation.errors[0] },
@@ -34,12 +44,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Validate required fields
-    const authFields = [authHash, passwordSalt];
-    if (
-      !authFields.every(
-        (field) => isBoundedString(field, AUTH_FIELD_MAX_LENGTH) && field !== ""
-      )
-    ) {
+    if (!isAuthField(authHash) || !isAuthField(passwordSalt)) {
       return NextResponse.json(
         { success: false, error: "Missing required fields" },
         { status: 400 }

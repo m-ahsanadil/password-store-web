@@ -1,10 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readJsonObject } from "@/lib/request";
 import { prisma } from "@/lib/db";
 import { getAuthenticatedUser } from "@/lib/auth";
 import {
   ENCRYPTED_FIELD_MAX_LENGTH,
   isBoundedString,
 } from "@/utils/validators";
+
+const UPDATABLE_FIELDS = [
+  "encryptedPlatformName",
+  "encryptedUsername",
+  "encryptedPassword",
+  "encryptedUrl",
+  "encryptedNotes",
+] as const;
+type UpdatableField = (typeof UPDATABLE_FIELDS)[number];
+const REQUIRED_FIELDS = new Set<UpdatableField>([
+  "encryptedPlatformName",
+  "encryptedUsername",
+  "encryptedPassword",
+]);
 
 // Helper: verify credential belongs to user
 async function verifyCredentialOwnership(credentialId: string, userId: string) {
@@ -84,39 +99,29 @@ export async function PUT(
       );
     }
 
-    const body = await request.json();
-    const {
-      encryptedPlatformName,
-      encryptedUsername,
-      encryptedPassword,
-      encryptedUrl,
-      encryptedNotes,
-    } = body;
-
+    const parsed = await readJsonObject(request);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.body;
     // Absent fields are left unchanged; present ones must be strings.
-    const fields = [
-      encryptedPlatformName,
-      encryptedUsername,
-      encryptedPassword,
-      encryptedUrl,
-      encryptedNotes,
-    ].filter((f) => f !== undefined);
-    if (!fields.every((f) => isBoundedString(f, ENCRYPTED_FIELD_MAX_LENGTH))) {
-      return NextResponse.json(
-        { success: false, error: "Credential fields are invalid" },
-        { status: 400 }
-      );
+    // An empty platform/username/password also leaves the stored value
+    // unchanged (they are required), while URL and notes may be cleared.
+    const updates: Partial<Record<UpdatableField, string>> = {};
+    for (const field of UPDATABLE_FIELDS) {
+      const value = body[field];
+      if (value === undefined) continue;
+      if (!isBoundedString(value, ENCRYPTED_FIELD_MAX_LENGTH)) {
+        return NextResponse.json(
+          { success: false, error: "Credential fields are invalid" },
+          { status: 400 }
+        );
+      }
+      if (value === "" && REQUIRED_FIELDS.has(field)) continue;
+      updates[field] = value;
     }
 
     const updated = await prisma.credential.update({
       where: { id },
-      data: {
-        ...(encryptedPlatformName && { encryptedPlatformName }),
-        ...(encryptedUsername && { encryptedUsername }),
-        ...(encryptedPassword && { encryptedPassword }),
-        ...(encryptedUrl !== undefined && { encryptedUrl }),
-        ...(encryptedNotes !== undefined && { encryptedNotes }),
-      },
+      data: updates,
     });
 
     return NextResponse.json({ success: true, data: updated });

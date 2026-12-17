@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readJsonObject } from "@/lib/request";
 import { prisma } from "@/lib/db";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { isBoundedString, VAULT_KEY_MAX_LENGTH } from "@/utils/validators";
@@ -52,7 +53,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const body = await request.json();
+    const parsed = await readJsonObject(request);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.body;
     const { name, encryptedVaultKey } = body;
 
     if (typeof name !== "string" || !name.trim()) {
