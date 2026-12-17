@@ -17,6 +17,9 @@ const CHAR_SETS = {
   symbols: "!@#$%^&*()_+-=[]{}|;:,.<>?",
 };
 
+export const MAX_PASSWORD_LENGTH = 128;
+const UINT32_RANGE = 2 ** 32;
+
 export const DEFAULT_OPTIONS: PasswordOptions = {
   length: 16,
   uppercase: true,
@@ -26,39 +29,40 @@ export const DEFAULT_OPTIONS: PasswordOptions = {
 };
 
 /**
- * Generate a cryptographically secure random password
+ * Generate a cryptographically secure random password.
+ * Throws RangeError when length is not an integer between the number of
+ * selected character types and MAX_PASSWORD_LENGTH.
  */
 export function generatePassword(
   options: PasswordOptions = DEFAULT_OPTIONS
 ): string {
-  let charset = "";
-  const required: string[] = [];
+  const requiredSets: string[] = [];
 
-  if (options.uppercase) {
-    charset += CHAR_SETS.uppercase;
-    required.push(getSecureRandomChar(CHAR_SETS.uppercase));
-  }
-  if (options.lowercase) {
-    charset += CHAR_SETS.lowercase;
-    required.push(getSecureRandomChar(CHAR_SETS.lowercase));
-  }
-  if (options.numbers) {
-    charset += CHAR_SETS.numbers;
-    required.push(getSecureRandomChar(CHAR_SETS.numbers));
-  }
-  if (options.symbols) {
-    charset += CHAR_SETS.symbols;
-    required.push(getSecureRandomChar(CHAR_SETS.symbols));
-  }
+  if (options.uppercase) requiredSets.push(CHAR_SETS.uppercase);
+  if (options.lowercase) requiredSets.push(CHAR_SETS.lowercase);
+  if (options.numbers) requiredSets.push(CHAR_SETS.numbers);
+  if (options.symbols) requiredSets.push(CHAR_SETS.symbols);
 
-  if (charset.length === 0) {
+  if (requiredSets.length === 0) {
     throw new Error("At least one character type must be selected");
   }
 
-  const remaining = options.length - required.length;
-  const password = [...required];
+  const { length } = options;
+  if (
+    !Number.isInteger(length) ||
+    length < requiredSets.length ||
+    length > MAX_PASSWORD_LENGTH
+  ) {
+    throw new RangeError(
+      `Password length must be an integer between ${requiredSets.length} and ${MAX_PASSWORD_LENGTH}`
+    );
+  }
 
-  for (let i = 0; i < remaining; i++) {
+  // One character from each selected type guarantees every type appears.
+  const password = requiredSets.map(getSecureRandomChar);
+  const charset = requiredSets.join("");
+
+  while (password.length < length) {
     password.push(getSecureRandomChar(charset));
   }
 
@@ -66,18 +70,32 @@ export function generatePassword(
   return secureShuffleArray(password).join("");
 }
 
-function getSecureRandomChar(charset: string): string {
+/**
+ * Uniform random integer in [0, n) without modulo bias.
+ * Values from the incomplete last block of the 32-bit range are rejected
+ * and redrawn, so every index is exactly equally likely.
+ */
+export function secureRandomIndex(n: number): number {
+  if (!Number.isInteger(n) || n < 1 || n > UINT32_RANGE) {
+    throw new RangeError("Range must be an integer between 1 and 2^32");
+  }
+  const limit = UINT32_RANGE - (UINT32_RANGE % n);
   const array = new Uint32Array(1);
-  crypto.getRandomValues(array);
-  return charset[array[0] % charset.length];
+  // Expected draws < 2 for any n; the loop ends with probability 1.
+  for (;;) {
+    crypto.getRandomValues(array);
+    if (array[0] < limit) return array[0] % n;
+  }
+}
+
+function getSecureRandomChar(charset: string): string {
+  return charset[secureRandomIndex(charset.length)];
 }
 
 function secureShuffleArray(array: string[]): string[] {
   const shuffled = [...array];
   for (let i = shuffled.length - 1; i > 0; i--) {
-    const randomValues = new Uint32Array(1);
-    crypto.getRandomValues(randomValues);
-    const j = randomValues[0] % (i + 1);
+    const j = secureRandomIndex(i + 1);
     [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
   }
   return shuffled;
