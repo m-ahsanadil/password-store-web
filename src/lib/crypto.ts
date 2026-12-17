@@ -26,66 +26,84 @@ export function generateRecoveryKey(): string {
     .join("");
 }
 
-/**
- * Derive encryption key from master password using PBKDF2
- * master_password + salt -> encryption_key
- */
-export async function deriveEncryptionKey(
-  masterPassword: string,
-  salt: Uint8Array
-): Promise<CryptoKey> {
-  const encoder = new TextEncoder();
-  const keyMaterial = await crypto.subtle.importKey(
-    "raw",
-    encoder.encode(masterPassword),
-    "PBKDF2",
-    false,
-    ["deriveKey"]
-  );
-
-  return crypto.subtle.deriveKey(
-    {
-      name: "PBKDF2",
-      salt: salt.buffer as ArrayBuffer,
-      iterations: PBKDF2_ITERATIONS,
-      hash: "SHA-256",
-    },
-    keyMaterial,
-    { name: "AES-GCM", length: KEY_LENGTH },
-    true,
-    ["encrypt", "decrypt"]
-  );
+export interface MasterKeys {
+  /** AES-256-GCM key; non-extractable, so script cannot read its bytes. */
+  encryptionKey: CryptoKey;
+  /** Sent to the server for login verification (server bcrypts it). */
+  authHash: string;
 }
 
 /**
- * Derive auth hash from encryption key using PBKDF2
- * encryption_key + salt -> auth_hash (sent to server for login verification)
+ * Derive the encryption key and the auth hash from the master password.
+ *
+ *   master_password + salt -> key_bytes   (PBKDF2-SHA256, 600k)
+ *   key_bytes              -> encryption_key (AES-256-GCM, non-extractable)
+ *   key_bytes + salt       -> auth_hash   (PBKDF2-SHA256, 600k, base64)
+ *
+ * key_bytes are exactly the bytes the previous deriveKey(..., extractable)
+ * + exportKey("raw") produced, so auth hashes and ciphertexts of existing
+ * accounts stay valid. The raw bytes exist only inside this function and
+ * are overwritten before it returns.
  */
-export async function deriveAuthHash(
-  encryptionKey: CryptoKey,
+export async function deriveMasterKeys(
+  masterPassword: string,
   salt: Uint8Array
-): Promise<string> {
-  const exportedKey = await crypto.subtle.exportKey("raw", encryptionKey);
-  const keyMaterial = await crypto.subtle.importKey(
+): Promise<MasterKeys> {
+  const passwordMaterial = await crypto.subtle.importKey(
     "raw",
-    exportedKey,
+    new TextEncoder().encode(masterPassword),
     "PBKDF2",
     false,
     ["deriveBits"]
   );
 
-  const authBits = await crypto.subtle.deriveBits(
-    {
-      name: "PBKDF2",
-      salt: salt.buffer as ArrayBuffer,
-      iterations: PBKDF2_ITERATIONS,
-      hash: "SHA-256",
-    },
-    keyMaterial,
-    256
+  const keyBytes = new Uint8Array(
+    await crypto.subtle.deriveBits(
+      {
+        name: "PBKDF2",
+        salt: salt.buffer as ArrayBuffer,
+        iterations: PBKDF2_ITERATIONS,
+        hash: "SHA-256",
+      },
+      passwordMaterial,
+      KEY_LENGTH
+    )
   );
 
-  return bufferToBase64(authBits);
+  try {
+    const encryptionKey = await crypto.subtle.importKey(
+      "raw",
+      keyBytes,
+      { name: "AES-GCM", length: KEY_LENGTH },
+      false,
+      ["encrypt", "decrypt"]
+    );
+
+    const authMaterial = await crypto.subtle.importKey(
+      "raw",
+      keyBytes,
+      "PBKDF2",
+      false,
+      ["deriveBits"]
+    );
+
+    const authBits = await crypto.subtle.deriveBits(
+      {
+        name: "PBKDF2",
+        salt: salt.buffer as ArrayBuffer,
+        iterations: PBKDF2_ITERATIONS,
+        hash: "SHA-256",
+      },
+      authMaterial,
+      256
+    );
+
+    return { encryptionKey, authHash: bufferToBase64(authBits) };
+  } finally {
+    // Best effort: JS cannot guarantee no copies remain, but the bytes
+    // should not outlive this call in any reachable variable.
+    keyBytes.fill(0);
+  }
 }
 
 /**
@@ -160,7 +178,7 @@ export async function decryptVaultKey(
     "raw",
     vaultKeyBuffer.buffer as ArrayBuffer,
     { name: "AES-GCM", length: KEY_LENGTH },
-    true,
+    false,
     ["encrypt", "decrypt"]
   );
 }

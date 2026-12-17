@@ -7,32 +7,20 @@ import {
   decryptVaultKey,
   generateEncryptedVaultKey,
 } from "@/lib/crypto";
-
-const KEY_LENGTH = 256;
+import { sessionKeyStore } from "@/lib/key-store";
 
 /**
- * Hook to access the user's encryption key from sessionStorage
- * and perform encrypt/decrypt operations
+ * Hook to access the user's non-extractable encryption key for this tab
+ * (see key-store.ts) and perform encrypt/decrypt operations
  */
 export function useEncryption() {
-  const getEncryptionKey = useCallback(async (): Promise<CryptoKey | null> => {
-    const keyBase64 = sessionStorage.getItem("encryptionKey");
-    if (!keyBase64) return null;
-
-    const binary = atob(keyBase64);
-    const keyBuffer = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) {
-      keyBuffer[i] = binary.charCodeAt(i);
-    }
-
-    return crypto.subtle.importKey(
-      "raw",
-      keyBuffer.buffer as ArrayBuffer,
-      { name: "AES-GCM", length: KEY_LENGTH },
-      true,
-      ["encrypt", "decrypt"]
-    );
-  }, []);
+  // A storage failure (e.g. IndexedDB unavailable) counts as "no key":
+  // the pages then send the user to sign in again.
+  const getEncryptionKey = useCallback(
+    (): Promise<CryptoKey | null> =>
+      sessionKeyStore.load().catch(() => null),
+    []
+  );
 
   const encryptWithVaultKey = useCallback(
     async (plaintext: string, encryptedVaultKey: string) => {

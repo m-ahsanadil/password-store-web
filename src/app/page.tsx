@@ -4,15 +4,23 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { sessionKeyStore } from "@/lib/key-store";
 
 export default function Home() {
   const router = useRouter();
 
   useEffect(() => {
     // If user has an active session, redirect to dashboard
-    if (sessionStorage.getItem("encryptionKey")) {
-      router.push("/dashboard");
-    }
+    let cancelled = false;
+    sessionKeyStore
+      .load()
+      .catch(() => null)
+      .then((key) => {
+        if (!cancelled && key) router.push("/dashboard");
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [router]);
 
   return (

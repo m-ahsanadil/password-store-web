@@ -13,7 +13,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { deriveEncryptionKey, deriveAuthHash } from "@/lib/crypto";
+import { deriveMasterKeys } from "@/lib/crypto";
+import { sessionKeyStore } from "@/lib/key-store";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -58,11 +59,11 @@ export default function LoginPage() {
         salt[i] = saltBinary.charCodeAt(i);
       }
 
-      // Derive encryption key from master password + salt
-      const encryptionKey = await deriveEncryptionKey(password, salt);
-
-      // Derive auth hash from encryption key
-      const authHash = await deriveAuthHash(encryptionKey, salt);
+      // Derive the non-extractable encryption key and the auth hash
+      const { encryptionKey, authHash } = await deriveMasterKeys(
+        password,
+        salt
+      );
 
       // Send auth hash to server for verification
       const response = await fetch("/api/auth/login", {
@@ -79,12 +80,8 @@ export default function LoginPage() {
         return;
       }
 
-      // Store encryption key in sessionStorage (cleared when browser closes)
-      const exportedKey = await crypto.subtle.exportKey("raw", encryptionKey);
-      const keyBase64 = btoa(
-        String.fromCharCode(...new Uint8Array(exportedKey))
-      );
-      sessionStorage.setItem("encryptionKey", keyBase64);
+      // Keep the key for this tab without exposing its bytes (key-store.ts)
+      await sessionKeyStore.save(encryptionKey);
 
       router.push("/dashboard");
     } catch (error) {

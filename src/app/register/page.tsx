@@ -21,8 +21,7 @@ import {
 import {
   generateSalt,
   generateRecoveryKey,
-  deriveEncryptionKey,
-  deriveAuthHash,
+  deriveMasterKeys,
 } from "@/lib/crypto";
 
 export default function RegisterPage() {
@@ -64,11 +63,9 @@ export default function RegisterPage() {
       const saltBase64 = btoa(String.fromCharCode(...salt));
       const newRecoveryKey = generateRecoveryKey();
 
-      // Derive encryption key from master password
-      const encryptionKey = await deriveEncryptionKey(password, salt);
-
-      // Derive auth hash from encryption key (this goes to the server)
-      const authHash = await deriveAuthHash(encryptionKey, salt);
+      // Derive the auth hash from the master password (this goes to the
+      // server); the encryption key is derived again at login.
+      const { authHash } = await deriveMasterKeys(password, salt);
 
       // Hash recovery key client-side before sending
       const recoveryEncoder = new TextEncoder();

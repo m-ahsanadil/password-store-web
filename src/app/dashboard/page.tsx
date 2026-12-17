@@ -20,6 +20,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { useEncryption } from "@/lib/use-encryption";
+import { sessionKeyStore } from "@/lib/key-store";
 
 interface Vault {
   id: string;
@@ -31,7 +32,7 @@ interface Vault {
 
 export default function DashboardPage() {
   const router = useRouter();
-  const { createVaultKey } = useEncryption();
+  const { createVaultKey, getEncryptionKey } = useEncryption();
   const [vaults, setVaults] = useState<Vault[]>([]);
   const [loading, setLoading] = useState(true);
   const [newVaultName, setNewVaultName] = useState("");
@@ -64,13 +65,20 @@ export default function DashboardPage() {
   }, [router]);
 
   useEffect(() => {
-    // Check if encryption key exists in session
-    if (!sessionStorage.getItem("encryptionKey")) {
-      router.push("/login");
-      return;
-    }
-    fetchVaults();
-  }, [fetchVaults, router]);
+    // Without this tab's encryption key nothing can be decrypted
+    let cancelled = false;
+    getEncryptionKey().then((key) => {
+      if (cancelled) return;
+      if (!key) {
+        router.push("/login");
+        return;
+      }
+      fetchVaults();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchVaults, getEncryptionKey, router]);
 
   async function handleCreateVault(e: React.FormEvent) {
     e.preventDefault();
@@ -134,9 +142,13 @@ export default function DashboardPage() {
   }
 
   async function handleLogout() {
-    sessionStorage.removeItem("encryptionKey");
-    await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/login");
+    try {
+      await sessionKeyStore.clear();
+    } finally {
+      // End the server session even if clearing local keys failed.
+      await fetch("/api/auth/logout", { method: "POST" });
+      router.push("/login");
+    }
   }
 
   const filteredVaults = vaults.filter((v) =>

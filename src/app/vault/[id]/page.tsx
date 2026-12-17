@@ -49,7 +49,8 @@ export default function VaultDetailPage() {
   const router = useRouter();
   const params = useParams();
   const vaultId = params.id as string;
-  const { encryptWithVaultKey, decryptWithVaultKey } = useEncryption();
+  const { encryptWithVaultKey, decryptWithVaultKey, getEncryptionKey } =
+    useEncryption();
 
   const [vault, setVault] = useState<VaultInfo | null>(null);
   const [credentials, setCredentials] = useState<DecryptedCredential[]>([]);
@@ -161,12 +162,20 @@ export default function VaultDetailPage() {
   }, [vaultId, router, decryptWithVaultKey]);
 
   useEffect(() => {
-    if (!sessionStorage.getItem("encryptionKey")) {
-      router.push("/login");
-      return;
-    }
-    fetchVaultData();
-  }, [fetchVaultData, router]);
+    // Without this tab's encryption key nothing can be decrypted
+    let cancelled = false;
+    getEncryptionKey().then((key) => {
+      if (cancelled) return;
+      if (!key) {
+        router.push("/login");
+        return;
+      }
+      fetchVaultData();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchVaultData, getEncryptionKey, router]);
 
   async function handleAddCredential(e: React.FormEvent) {
     e.preventDefault();

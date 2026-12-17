@@ -2,8 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   decrypt,
   decryptVaultKey,
-  deriveAuthHash,
-  deriveEncryptionKey,
+  deriveMasterKeys,
   encrypt,
   generateEncryptedVaultKey,
 } from "@/lib/crypto";
@@ -25,12 +24,12 @@ function flipByte(base64: string, index: number): string {
 
 describe("crypto", () => {
   it("derives the known auth hash for a fixed password and salt", async () => {
-    const key = await deriveEncryptionKey(FAKE_PASSWORD, FAKE_SALT);
-    expect(await deriveAuthHash(key, FAKE_SALT)).toBe(EXPECTED_AUTH_HASH);
+    const { authHash } = await deriveMasterKeys(FAKE_PASSWORD, FAKE_SALT);
+    expect(authHash).toBe(EXPECTED_AUTH_HASH);
   });
 
   it("round-trips plaintext through a vault key", async () => {
-    const userKey = await deriveEncryptionKey(FAKE_PASSWORD, FAKE_SALT);
+    const userKey = (await deriveMasterKeys(FAKE_PASSWORD, FAKE_SALT)).encryptionKey;
     const encryptedVaultKey = await generateEncryptedVaultKey(userKey);
     const vaultKey = await decryptVaultKey(encryptedVaultKey, userKey);
 
@@ -40,14 +39,14 @@ describe("crypto", () => {
   });
 
   it("uses a fresh IV for every encryption", async () => {
-    const key = await deriveEncryptionKey(FAKE_PASSWORD, FAKE_SALT);
+    const key = (await deriveMasterKeys(FAKE_PASSWORD, FAKE_SALT)).encryptionKey;
     const a = await encrypt("same", key);
     const b = await encrypt("same", key);
     expect(a).not.toBe(b);
   });
 
   it("rejects a modified ciphertext, IV or tag", async () => {
-    const key = await deriveEncryptionKey(FAKE_PASSWORD, FAKE_SALT);
+    const key = (await deriveMasterKeys(FAKE_PASSWORD, FAKE_SALT)).encryptionKey;
     const ciphertext = await encrypt("fake-secret", key);
     const length = atob(ciphertext).length;
 
@@ -57,8 +56,8 @@ describe("crypto", () => {
   });
 
   it("rejects decryption with a different password", async () => {
-    const key = await deriveEncryptionKey(FAKE_PASSWORD, FAKE_SALT);
-    const otherKey = await deriveEncryptionKey("Wrong-Horse-9-Battery!", FAKE_SALT);
+    const key = (await deriveMasterKeys(FAKE_PASSWORD, FAKE_SALT)).encryptionKey;
+    const otherKey = (await deriveMasterKeys("Wrong-Horse-9-Battery!", FAKE_SALT)).encryptionKey;
     const ciphertext = await encrypt("fake-secret", key);
     await expect(decrypt(ciphertext, otherKey)).rejects.toThrow();
   });
