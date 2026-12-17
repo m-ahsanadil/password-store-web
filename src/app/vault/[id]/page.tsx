@@ -581,22 +581,25 @@ export default function VaultDetailPage() {
                 {editing ? (
                   <>
                     <div className="space-y-2">
-                      <Label>Platform Name</Label>
+                      <Label htmlFor="editPlatform">Platform Name</Label>
                       <Input
+                        id="editPlatform"
                         value={editPlatform}
                         onChange={(e) => setEditPlatform(e.target.value)}
                       />
                     </div>
                     <div className="space-y-2">
-                      <Label>Username</Label>
+                      <Label htmlFor="editUsername">Username</Label>
                       <Input
+                        id="editUsername"
                         value={editUsername}
                         onChange={(e) => setEditUsername(e.target.value)}
                       />
                     </div>
                     <div className="space-y-2">
-                      <Label>Password</Label>
+                      <Label htmlFor="editPassword">Password</Label>
                       <Input
+                        id="editPassword"
                         value={editPassword}
                         onChange={(e) => setEditPassword(e.target.value)}
                       />
@@ -605,15 +608,17 @@ export default function VaultDetailPage() {
                       onSelect={(pw) => setEditPassword(pw)}
                     />
                     <div className="space-y-2">
-                      <Label>URL</Label>
+                      <Label htmlFor="editUrl">URL</Label>
                       <Input
+                        id="editUrl"
                         value={editUrl}
                         onChange={(e) => setEditUrl(e.target.value)}
                       />
                     </div>
                     <div className="space-y-2">
-                      <Label>Notes</Label>
+                      <Label htmlFor="editNotes">Notes</Label>
                       <textarea
+                        id="editNotes"
                         className="w-full rounded-md border px-3 py-2 text-sm"
                         rows={3}
                         value={editNotes}
