@@ -1,11 +1,16 @@
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 
-const JWT_SECRET = new TextEncoder().encode(
-  process.env.JWT_SECRET || "CHANGE_THIS_IN_PRODUCTION"
-);
+const JWT_ALGORITHM = "HS256";
 const JWT_EXPIRATION = "24h";
 const COOKIE_NAME = "auth_token";
+const MIN_SECRET_BYTES = 32;
+// Values that have appeared in code or docs; never accept them as a key.
+const PLACEHOLDER_SECRETS = new Set([
+  "CHANGE_THIS_IN_PRODUCTION",
+  "generate-a-strong-random-secret-here",
+  "FAKE-replace-with-output-of-openssl-rand-base64-48",
+]);
 
 interface JWTPayload {
   userId: string;
@@ -13,23 +18,55 @@ interface JWTPayload {
 }
 
 /**
+ * Read the JWT signing secret at call time and fail closed if it is missing
+ * or weak. Reading lazily keeps `next build` working without the secret,
+ * while every sign/verify at runtime refuses to run with a guessable key.
+ * Error messages never include the secret value.
+ */
+export function getJwtSecret(): Uint8Array {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) {
+    throw new Error("JWT_SECRET is not set");
+  }
+  if (PLACEHOLDER_SECRETS.has(secret)) {
+    throw new Error("JWT_SECRET is a placeholder value; generate a random one");
+  }
+  const bytes = new TextEncoder().encode(secret);
+  if (bytes.length < MIN_SECRET_BYTES) {
+    throw new Error(`JWT_SECRET must be at least ${MIN_SECRET_BYTES} bytes`);
+  }
+  return bytes;
+}
+
+/**
  * Create a signed JWT token for authenticated user
  */
 export async function createToken(payload: JWTPayload): Promise<string> {
   return new SignJWT({ ...payload })
-    .setProtectedHeader({ alg: "HS256" })
+    .setProtectedHeader({ alg: JWT_ALGORITHM })
     .setIssuedAt()
     .setExpirationTime(JWT_EXPIRATION)
-    .sign(JWT_SECRET);
+    .sign(getJwtSecret());
 }
 
 /**
- * Verify and decode a JWT token
+ * Verify and decode a JWT token.
+ * Returns null for any invalid token. Throws only on server misconfiguration
+ * (missing or weak secret), so callers fail closed with a 500.
  */
 export async function verifyToken(token: string): Promise<JWTPayload | null> {
+  const secret = getJwtSecret();
   try {
-    const { payload } = await jwtVerify(token, JWT_SECRET);
-    return payload as unknown as JWTPayload;
+    const { payload } = await jwtVerify(token, secret, {
+      algorithms: [JWT_ALGORITHM],
+    });
+    if (
+      typeof payload.userId !== "string" ||
+      typeof payload.email !== "string"
+    ) {
+      return null;
+    }
+    return { userId: payload.userId, email: payload.email };
   } catch {
     return null;
   }
