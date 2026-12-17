@@ -574,7 +574,13 @@ export default function VaultDetailPage() {
                 </Button>
               </div>
               <CardHeader>
-                <CardTitle ref={detailTitleRef} tabIndex={-1}>
+                {/* Level 2 under the vault name (h1); the generator's h3 sits below it */}
+                <CardTitle
+                  ref={detailTitleRef}
+                  tabIndex={-1}
+                  role="heading"
+                  aria-level={2}
+                >
                   {editing ? "Edit Credential" : selectedCredential.platformName}
                 </CardTitle>
               </CardHeader>
