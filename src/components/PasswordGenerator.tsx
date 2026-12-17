@@ -131,11 +131,17 @@ export function PasswordGenerator({ onSelect }: PasswordGeneratorProps) {
               type="button"
               variant="outline"
               size="sm"
+              className="max-md:h-11"
               onClick={handleCopy}
             >
               {copied ? "Copied!" : "Copy"}
             </Button>
-            <Button type="button" size="sm" onClick={handleUse}>
+            <Button
+              type="button"
+              size="sm"
+              className="max-md:h-11"
+              onClick={handleUse}
+            >
               Use This Password
             </Button>
           </div>
