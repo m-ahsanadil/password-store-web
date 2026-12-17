@@ -67,7 +67,10 @@ export default function VaultDetailPage() {
   // Small screens show the list or the opened entry, never both
   const listRef = useRef<HTMLDivElement>(null);
   const detailTitleRef = useRef<HTMLDivElement>(null);
-  const returnFocusIdRef = useRef<string | null>(null);
+  // Where focus goes once the entry closes: a list item by id, or the
+  // search field when that item no longer exists (e.g. after Delete).
+  const returnFocusRef = useRef<{ credentialId: string | null } | null>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const selectedId = selectedCredential?.id ?? null;
 
   // Edit state
@@ -77,6 +80,9 @@ export default function VaultDetailPage() {
   const [editPassword, setEditPassword] = useState("");
   const [editUrl, setEditUrl] = useState("");
   const [editNotes, setEditNotes] = useState("");
+  const editFirstFieldRef = useRef<HTMLInputElement>(null);
+  const editButtonRef = useRef<HTMLButtonElement>(null);
+  const focusEditButtonRef = useRef(false);
 
   const fetchVaultData = useCallback(async () => {
     try {
@@ -308,7 +314,7 @@ export default function VaultDetailPage() {
         prev.map((c) => (c.id === selectedCredential.id ? updated : c))
       );
       setSelectedCredential(updated);
-      setEditing(false);
+      closeEditMode();
     } catch (err) {
       console.error("Failed to update credential:", err);
       setError("Failed to update credential");
@@ -331,6 +337,15 @@ export default function VaultDetailPage() {
         setError(data.error);
         return;
       }
+
+      // Focus the entry that moves into the deleted one's place (or the
+      // one above it); with no entry left, the search field.
+      const index = filteredCredentials.findIndex((c) => c.id === credId);
+      const neighbour =
+        index === -1
+          ? undefined
+          : filteredCredentials[index + 1] ?? filteredCredentials[index - 1];
+      returnFocusRef.current = { credentialId: neighbour?.id ?? null };
 
       setCredentials((prev) => prev.filter((c) => c.id !== credId));
       setSelectedCredential(null);
@@ -356,6 +371,11 @@ export default function VaultDetailPage() {
     setEditing(true);
   }
 
+  function closeEditMode() {
+    focusEditButtonRef.current = true;
+    setEditing(false);
+  }
+
   function openCredential(cred: DecryptedCredential) {
     setSelectedCredential(cred);
     setShowPassword(false);
@@ -363,7 +383,9 @@ export default function VaultDetailPage() {
   }
 
   function closeCredential() {
-    returnFocusIdRef.current = selectedCredential?.id ?? null;
+    returnFocusRef.current = selectedCredential
+      ? { credentialId: selectedCredential.id }
+      : null;
     setSelectedCredential(null);
     setShowPassword(false);
     setEditing(false);
@@ -377,16 +399,29 @@ export default function VaultDetailPage() {
       if (listHidden) detailTitleRef.current?.focus();
       return;
     }
-    const returnId = returnFocusIdRef.current;
-    returnFocusIdRef.current = null;
-    if (returnId) {
-      listRef.current
-        ?.querySelector<HTMLButtonElement>(
-          `[data-credential-id="${CSS.escape(returnId)}"]`
+    const target = returnFocusRef.current;
+    returnFocusRef.current = null;
+    if (!target) return;
+    const item = target.credentialId
+      ? listRef.current?.querySelector<HTMLButtonElement>(
+          `[data-credential-id="${CSS.escape(target.credentialId)}"]`
         )
-        ?.focus();
-    }
+      : null;
+    (item ?? searchInputRef.current)?.focus();
   }, [selectedId]);
+
+  // Entering edit mode replaces the Edit button with the form, and leaving
+  // it (Cancel or Save) removes the form: keep focus off the page body.
+  useEffect(() => {
+    if (editing) {
+      editFirstFieldRef.current?.focus();
+      return;
+    }
+    if (focusEditButtonRef.current) {
+      focusEditButtonRef.current = false;
+      editButtonRef.current?.focus();
+    }
+  }, [editing]);
 
   const filteredCredentials = credentials.filter(
     (c) =>
@@ -435,6 +470,7 @@ export default function VaultDetailPage() {
           }`}
         >
           <Input
+            ref={searchInputRef}
             aria-label="Search credentials"
             placeholder="Search credentials..."
             value={searchQuery}
@@ -590,6 +626,7 @@ export default function VaultDetailPage() {
                     <div className="space-y-2">
                       <Label htmlFor="editPlatform">Platform Name</Label>
                       <Input
+                        ref={editFirstFieldRef}
                         id="editPlatform"
                         value={editPlatform}
                         onChange={(e) => setEditPlatform(e.target.value)}
@@ -643,7 +680,7 @@ export default function VaultDetailPage() {
                       <Button
                         variant="outline"
                         className="max-md:h-11"
-                        onClick={() => setEditing(false)}
+                        onClick={closeEditMode}
                       >
                         Cancel
                       </Button>
@@ -722,6 +759,7 @@ export default function VaultDetailPage() {
                         variant="outline"
                         size="sm"
                         className="max-md:h-11"
+                        ref={editButtonRef}
                         onClick={openEditMode}
                       >
                         Edit
