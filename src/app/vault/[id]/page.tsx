@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -63,6 +63,12 @@ export default function VaultDetailPage() {
     useState<DecryptedCredential | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [copied, setCopied] = useState("");
+
+  // Small screens show the list or the opened entry, never both
+  const listRef = useRef<HTMLDivElement>(null);
+  const detailTitleRef = useRef<HTMLDivElement>(null);
+  const returnFocusIdRef = useRef<string | null>(null);
+  const selectedId = selectedCredential?.id ?? null;
 
   // Edit state
   const [editing, setEditing] = useState(false);
@@ -350,6 +356,38 @@ export default function VaultDetailPage() {
     setEditing(true);
   }
 
+  function openCredential(cred: DecryptedCredential) {
+    setSelectedCredential(cred);
+    setShowPassword(false);
+    setEditing(false);
+  }
+
+  function closeCredential() {
+    returnFocusIdRef.current = selectedCredential?.id ?? null;
+    setSelectedCredential(null);
+    setShowPassword(false);
+    setEditing(false);
+  }
+
+  // When the list is hidden (small screens), focus would be left on a
+  // vanished element: move it to the entry, and back to its list item.
+  useEffect(() => {
+    if (selectedId) {
+      const listHidden = listRef.current?.getClientRects().length === 0;
+      if (listHidden) detailTitleRef.current?.focus();
+      return;
+    }
+    const returnId = returnFocusIdRef.current;
+    returnFocusIdRef.current = null;
+    if (returnId) {
+      listRef.current
+        ?.querySelector<HTMLButtonElement>(
+          `[data-credential-id="${CSS.escape(returnId)}"]`
+        )
+        ?.focus();
+    }
+  }, [selectedId]);
+
   const filteredCredentials = credentials.filter(
     (c) =>
       c.platformName.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -373,6 +411,7 @@ export default function VaultDetailPage() {
             <Button
               variant="ghost"
               size="sm"
+              className="max-md:h-11"
               onClick={() => router.push("/dashboard")}
             >
               &larr; Back
@@ -390,7 +429,11 @@ export default function VaultDetailPage() {
         )}
 
         {/* Search and Add */}
-        <div className="mb-6 flex items-center gap-4">
+        <div
+          className={`mb-6 items-center gap-4 ${
+            selectedCredential ? "hidden md:flex" : "flex"
+          }`}
+        >
           <Input
             placeholder="Search credentials..."
             value={searchQuery}
@@ -399,7 +442,7 @@ export default function VaultDetailPage() {
           />
           <Dialog open={addDialogOpen} onOpenChange={setAddDialogOpen}>
             <DialogTrigger asChild>
-              <Button>Add Credential</Button>
+              <Button className="max-md:h-11">Add Credential</Button>
             </DialogTrigger>
             <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
               <DialogHeader>
@@ -470,7 +513,12 @@ export default function VaultDetailPage() {
 
         <div className="flex gap-6">
           {/* Credential List */}
-          <div className="w-full max-w-sm space-y-2">
+          <div
+            ref={listRef}
+            className={`w-full max-w-sm space-y-2 ${
+              selectedCredential ? "hidden md:block" : ""
+            }`}
+          >
             {filteredCredentials.length === 0 ? (
               <p className="text-center py-8 text-gray-500">
                 {credentials.length === 0
@@ -481,22 +529,31 @@ export default function VaultDetailPage() {
               filteredCredentials.map((cred) => (
                 <Card
                   key={cred.id}
-                  className={`cursor-pointer transition-shadow hover:shadow-md ${
+                  className={`relative cursor-pointer transition-shadow hover:shadow-md has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-gray-900 ${
                     selectedCredential?.id === cred.id
                       ? "ring-2 ring-blue-500"
                       : ""
                   }`}
-                  onClick={() => {
-                    setSelectedCredential(cred);
-                    setShowPassword(false);
-                    setEditing(false);
-                  }}
+                  onClick={() => openCredential(cred)}
                 >
                   <CardHeader className="p-4">
                     <CardTitle className="text-sm font-medium">
-                      {cred.platformName}
+                      {/* Real button for keyboard use; its click bubbles to
+                          the card and its area covers the whole card. */}
+                      <button
+                        type="button"
+                        data-credential-id={cred.id}
+                        aria-current={
+                          selectedCredential?.id === cred.id ? "true" : undefined
+                        }
+                        className="text-left outline-none after:absolute after:inset-0"
+                      >
+                        {cred.platformName}
+                      </button>
                     </CardTitle>
-                    <p className="text-xs text-gray-500">{cred.username}</p>
+                    <p className="text-xs text-gray-500 wrap-anywhere">
+                      {cred.username}
+                    </p>
                   </CardHeader>
                 </Card>
               ))
@@ -505,9 +562,18 @@ export default function VaultDetailPage() {
 
           {/* Credential Detail */}
           {selectedCredential && (
-            <Card className="flex-1">
+            <Card className="min-w-0 flex-1">
+              <div className="px-6 md:hidden">
+                <Button
+                  variant="ghost"
+                  className="-ml-3 h-11"
+                  onClick={closeCredential}
+                >
+                  <span aria-hidden="true">&larr;</span> Back to list
+                </Button>
+              </div>
               <CardHeader>
-                <CardTitle>
+                <CardTitle ref={detailTitleRef} tabIndex={-1}>
                   {editing ? "Edit Credential" : selectedCredential.platformName}
                 </CardTitle>
               </CardHeader>
@@ -556,6 +622,7 @@ export default function VaultDetailPage() {
                     </div>
                     <div className="flex gap-2">
                       <Button
+                        className="max-md:h-11"
                         onClick={handleUpdateCredential}
                         disabled={saving}
                       >
@@ -563,6 +630,7 @@ export default function VaultDetailPage() {
                       </Button>
                       <Button
                         variant="outline"
+                        className="max-md:h-11"
                         onClick={() => setEditing(false)}
                       >
                         Cancel
@@ -574,12 +642,13 @@ export default function VaultDetailPage() {
                     <div className="space-y-1">
                       <Label className="text-xs text-gray-500">Username</Label>
                       <div className="flex items-center gap-2">
-                        <p className="text-sm font-mono">
+                        <p className="min-w-0 text-sm font-mono wrap-anywhere">
                           {selectedCredential.username}
                         </p>
                         <Button
                           variant="ghost"
                           size="sm"
+                          className="max-md:h-11"
                           onClick={() =>
                             handleCopy(selectedCredential.username, "username")
                           }
@@ -592,7 +661,7 @@ export default function VaultDetailPage() {
                     <div className="space-y-1">
                       <Label className="text-xs text-gray-500">Password</Label>
                       <div className="flex items-center gap-2">
-                        <p className="text-sm font-mono">
+                        <p className="min-w-0 text-sm font-mono wrap-anywhere">
                           {showPassword
                             ? selectedCredential.password
                             : "••••••••••••"}
@@ -600,6 +669,7 @@ export default function VaultDetailPage() {
                         <Button
                           variant="ghost"
                           size="sm"
+                          className="max-md:h-11"
                           onClick={() => setShowPassword(!showPassword)}
                         >
                           {showPassword ? "Hide" : "Show"}
@@ -607,6 +677,7 @@ export default function VaultDetailPage() {
                         <Button
                           variant="ghost"
                           size="sm"
+                          className="max-md:h-11"
                           onClick={() =>
                             handleCopy(selectedCredential.password, "password")
                           }
@@ -619,26 +690,34 @@ export default function VaultDetailPage() {
                     {selectedCredential.url && (
                       <div className="space-y-1">
                         <Label className="text-xs text-gray-500">URL</Label>
-                        <p className="text-sm">{selectedCredential.url}</p>
+                        <p className="text-sm wrap-anywhere">
+                          {selectedCredential.url}
+                        </p>
                       </div>
                     )}
 
                     {selectedCredential.notes && (
                       <div className="space-y-1">
                         <Label className="text-xs text-gray-500">Notes</Label>
-                        <p className="text-sm whitespace-pre-wrap">
+                        <p className="text-sm whitespace-pre-wrap wrap-anywhere">
                           {selectedCredential.notes}
                         </p>
                       </div>
                     )}
 
                     <div className="flex gap-2 pt-4 border-t">
-                      <Button variant="outline" size="sm" onClick={openEditMode}>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="max-md:h-11"
+                        onClick={openEditMode}
+                      >
                         Edit
                       </Button>
                       <Button
                         variant="destructive"
                         size="sm"
+                        className="max-md:h-11"
                         onClick={() =>
                           handleDeleteCredential(selectedCredential.id)
                         }
