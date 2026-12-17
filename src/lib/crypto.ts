@@ -16,16 +16,6 @@ export function generateSalt(): Uint8Array {
   return crypto.getRandomValues(new Uint8Array(SALT_LENGTH));
 }
 
-/**
- * Generate a random recovery key (32 bytes, hex encoded)
- */
-export function generateRecoveryKey(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(32));
-  return Array.from(bytes)
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-}
-
 export interface MasterKeys {
   /** AES-256-GCM key; non-extractable, so script cannot read its bytes. */
   encryptionKey: CryptoKey;

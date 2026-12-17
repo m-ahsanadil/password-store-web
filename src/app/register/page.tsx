@@ -20,7 +20,6 @@ import {
 } from "@/utils/validators";
 import {
   generateSalt,
-  generateRecoveryKey,
   deriveMasterKeys,
 } from "@/lib/crypto";
 
@@ -32,7 +31,7 @@ export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
-  const [recoveryKey, setRecoveryKey] = useState<string | null>(null);
+  const [registered, setRegistered] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -58,37 +57,13 @@ export default function RegisterPage() {
     setLoading(true);
 
     try {
-      // Generate salt and recovery key on client
+      // Generate salt on client
       const salt = generateSalt();
       const saltBase64 = btoa(String.fromCharCode(...salt));
-      const newRecoveryKey = generateRecoveryKey();
 
       // Derive the auth hash from the master password (this goes to the
       // server); the encryption key is derived again at login.
       const { authHash } = await deriveMasterKeys(password, salt);
-
-      // Hash recovery key client-side before sending
-      const recoveryEncoder = new TextEncoder();
-      const recoveryKeyMaterial = await crypto.subtle.importKey(
-        "raw",
-        recoveryEncoder.encode(newRecoveryKey),
-        "PBKDF2",
-        false,
-        ["deriveBits"]
-      );
-      const recoveryBits = await crypto.subtle.deriveBits(
-        {
-          name: "PBKDF2",
-          salt: salt.buffer as ArrayBuffer,
-          iterations: 600000,
-          hash: "SHA-256",
-        },
-        recoveryKeyMaterial,
-        256
-      );
-      const recoveryKeyHash = btoa(
-        String.fromCharCode(...new Uint8Array(recoveryBits))
-      );
 
       // Send to server
       const response = await fetch("/api/auth/register", {
@@ -98,8 +73,6 @@ export default function RegisterPage() {
           email,
           authHash,
           passwordSalt: saltBase64,
-          recoveryKeyHash,
-          recoveryKeySalt: saltBase64,
         }),
       });
 
@@ -111,8 +84,7 @@ export default function RegisterPage() {
         return;
       }
 
-      // Show recovery key to user
-      setRecoveryKey(newRecoveryKey);
+      setRegistered(true);
     } catch (error) {
       console.error("Registration error:", error);
       setErrors(["Something went wrong. Please try again."]);
@@ -121,42 +93,25 @@ export default function RegisterPage() {
     }
   }
 
-  // Recovery key display screen
-  if (recoveryKey) {
+  // Account created: be explicit that there is no way to recover it
+  if (registered) {
     return (
       <div className="flex min-h-screen items-center justify-center px-4">
         <Card className="w-full max-w-md">
           <CardHeader>
-            <CardTitle className="text-2xl">Save Your Recovery Key</CardTitle>
+            <CardTitle className="text-2xl">Account Created</CardTitle>
             <CardDescription>
-              This is your only way to recover your account if you forget your
-              master password. Save it somewhere safe. It will not be shown
-              again.
+              Your master password is the only way to decrypt your vaults. It
+              cannot be reset or recovered, so store it somewhere safe, such
+              as a written note kept offline.
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="rounded-md bg-yellow-50 border border-yellow-200 p-4">
-              <p className="text-sm font-medium text-yellow-800 mb-2">
-                Recovery Key
-              </p>
-              <p className="font-mono text-sm break-all select-all text-yellow-900">
-                {recoveryKey}
-              </p>
-            </div>
-            <Button
-              className="w-full"
-              onClick={() => {
-                navigator.clipboard.writeText(recoveryKey);
-              }}
-              variant="outline"
-            >
-              Copy to Clipboard
-            </Button>
+          <CardContent>
             <Button
               className="w-full"
               onClick={() => router.push("/login")}
             >
-              I have saved my recovery key
+              Continue to Sign In
             </Button>
           </CardContent>
         </Card>

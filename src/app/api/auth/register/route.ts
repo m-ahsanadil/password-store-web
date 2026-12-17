@@ -9,12 +9,17 @@ import {
 } from "@/utils/validators";
 
 const BCRYPT_ROUNDS = 12;
+// Account recovery is not implemented. A recovery key is only useful if the
+// vault keys are also wrapped with a key derived from it, which the data
+// model does not support yet. Until then no recovery key is created and
+// these NOT NULL columns hold "" meaning "no recovery key". Recovery fields
+// sent by older clients are ignored.
+const NO_RECOVERY_KEY = "";
 
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { email, authHash, passwordSalt, recoveryKeyHash, recoveryKeySalt } =
-      body;
+    const { email, authHash, passwordSalt } = body;
 
     // Validate email
     const emailValidation =
@@ -29,7 +34,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Validate required fields
-    const authFields = [authHash, passwordSalt, recoveryKeyHash, recoveryKeySalt];
+    const authFields = [authHash, passwordSalt];
     if (
       !authFields.every(
         (field) => isBoundedString(field, AUTH_FIELD_MAX_LENGTH) && field !== ""
@@ -55,10 +60,6 @@ export async function POST(request: NextRequest) {
 
     // Hash the auth hash with bcrypt (server-side second hash)
     const masterPasswordHash = await bcryptjs.hash(authHash, BCRYPT_ROUNDS);
-    const hashedRecoveryKey = await bcryptjs.hash(
-      recoveryKeyHash,
-      BCRYPT_ROUNDS
-    );
 
     // Create user
     const user = await prisma.user.create({
@@ -66,8 +67,8 @@ export async function POST(request: NextRequest) {
         email: email.toLowerCase().trim(),
         masterPasswordHash,
         passwordSalt,
-        recoveryKeyHash: hashedRecoveryKey,
-        recoveryKeySalt,
+        recoveryKeyHash: NO_RECOVERY_KEY,
+        recoveryKeySalt: NO_RECOVERY_KEY,
       },
     });
 

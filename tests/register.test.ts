@@ -16,8 +16,6 @@ const VALID = {
   email: "new@example.com",
   authHash: "fake-auth-hash",
   passwordSalt: "AAECAwQFBgcICQoLDA0ODw==",
-  recoveryKeyHash: "fake-recovery-hash",
-  recoveryKeySalt: "AAECAwQFBgcICQoLDA0ODw==",
 };
 
 async function register(body: unknown) {
@@ -42,6 +40,26 @@ beforeEach(() => {
 });
 
 describe("POST /api/auth/register", () => {
+  it("registers without a recovery key and stores none", async () => {
+    const res = await register(VALID);
+    expect(res.status).toBe(201);
+    const { data } = prisma.user.create.mock.calls[0][0];
+    expect(data.recoveryKeyHash).toBe("");
+    expect(data.recoveryKeySalt).toBe("");
+  });
+
+  it("ignores recovery fields sent by older clients", async () => {
+    const res = await register({
+      ...VALID,
+      recoveryKeyHash: "fake-recovery-hash",
+      recoveryKeySalt: VALID.passwordSalt,
+    });
+    expect(res.status).toBe(201);
+    const { data } = prisma.user.create.mock.calls[0][0];
+    expect(data.recoveryKeyHash).toBe("");
+    expect(data.recoveryKeySalt).toBe("");
+  });
+
   it("creates a user with normalized email", async () => {
     const res = await register({ ...VALID, email: "New@Example.com" });
     expect(res.status).toBe(201);
@@ -66,8 +84,8 @@ describe("POST /api/auth/register", () => {
     [{ ...VALID, email: { toLowerCase: 1 } }],
     [{ ...VALID, authHash: 42 }],
     [{ ...VALID, passwordSalt: ["x"] }],
-    [{ ...VALID, recoveryKeyHash: "x".repeat(1000) }],
-    [{ ...VALID, recoveryKeySalt: { a: 1 } }],
+    [{ ...VALID, passwordSalt: "x".repeat(1000) }],
+    [{ ...VALID, authHash: "" }],
   ])("rejects malformed input %# with 400", async (body) => {
     const res = await register(body);
     expect(res.status).toBe(400);

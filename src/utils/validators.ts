@@ -102,7 +102,7 @@ export function normalizeEmail(value: unknown): string | null {
 
 // Upper bounds for opaque client-produced strings (base64). Real values are
 // far smaller; the limits only stop junk and storage abuse.
-export const AUTH_FIELD_MAX_LENGTH = 128; // auth hash, salts, recovery hash
+export const AUTH_FIELD_MAX_LENGTH = 128; // auth hash and salt
 export const VAULT_KEY_MAX_LENGTH = 1024; // encrypted 32-byte vault key
 export const ENCRYPTED_FIELD_MAX_LENGTH = 200_000; // one credential field
 

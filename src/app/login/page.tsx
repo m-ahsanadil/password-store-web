@@ -146,13 +146,7 @@ export default function LoginPage() {
               {loading ? "Signing In..." : "Sign In"}
             </Button>
 
-            <div className="flex justify-between text-sm">
-              <Link
-                href="/recovery"
-                className="text-blue-600 hover:underline"
-              >
-                Forgot Password?
-              </Link>
+            <div className="flex justify-end text-sm">
               <Link
                 href="/register"
                 className="text-blue-600 hover:underline"
@@ -160,6 +154,11 @@ export default function LoginPage() {
                 Create Account
               </Link>
             </div>
+
+            <p className="text-xs text-gray-500">
+              Your master password cannot be reset. Without it, your stored
+              passwords cannot be decrypted by anyone, including us.
+            </p>
           </form>
         </CardContent>
       </Card>

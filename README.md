@@ -75,8 +75,8 @@ Not protected against:
 - **Script injection while you are signed in.** Injected script cannot copy
   the key, but it can ask the browser to decrypt with it while the page is
   open.
-- **Malware on your device**, a weak master password, or a lost master
-  password together with a lost recovery key.
+- **Malware on your device**, a weak master password, or a forgotten master
+  password (see "No account recovery" below).
 
 ### Known limitations
 
@@ -90,8 +90,17 @@ Not protected against:
 - **Key on disk after closing the browser.** If you close the browser
   without logging out, the non-extractable key record stays in IndexedDB
   until your next visit after it expires. Log out on shared computers.
-- **Account recovery is not implemented.** A recovery key is shown at
-  registration and its hash is stored, but there is no recovery page yet.
+- **No account recovery.** A forgotten master password means the data is
+  lost. Earlier versions showed a "recovery key" at registration, but
+  nothing could use it: a recovery key only helps if every vault key is
+  also encrypted with a key derived from it, and the data model has no
+  place for that. Rather than keep a feature that looks like a safety net
+  and is not, new accounts get no recovery key (the `recovery_key_*`
+  columns are stored as empty strings) and the dead "Forgot password"
+  link is gone. Existing accounts are unaffected; their old recovery
+  hashes are simply unused. A real design would add a vault-key copy
+  wrapped with a recovery-derived key (with its own random salt) and a
+  re-wrap flow on password change.
 - Vault names are stored in plaintext.
 - Changing `JWT_SECRET` signs everyone out and changes the fake salts
   returned for unknown emails.

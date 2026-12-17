@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-const PUBLIC_ROUTES = ["/login", "/register", "/recovery", "/"];
+const PUBLIC_ROUTES = ["/login", "/register", "/"];
 const AUTH_COOKIE = "auth_token";
 
 export function middleware(request: NextRequest) {
