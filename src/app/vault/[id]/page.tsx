@@ -21,15 +21,6 @@ import {
 import { PasswordGenerator } from "@/components/PasswordGenerator";
 import { useEncryption } from "@/lib/use-encryption";
 
-interface Credential {
-  id: string;
-  encryptedPlatformName: string;
-  encryptedUsername: string;
-  encryptedPassword: string;
-  encryptedUrl: string;
-  encryptedNotes: string;
-}
-
 interface DecryptedCredential {
   id: string;
   platformName: string;
