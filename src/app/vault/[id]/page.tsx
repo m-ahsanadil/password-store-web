@@ -438,7 +438,7 @@ export default function VaultDetailPage() {
             placeholder="Search credentials..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="max-w-sm"
+            className="max-w-sm max-md:h-11"
           />
           <Dialog open={addDialogOpen} onOpenChange={setAddDialogOpen}>
             <DialogTrigger asChild>

@@ -113,7 +113,7 @@ export function PasswordGenerator({ onSelect }: PasswordGeneratorProps) {
         onClick={handleGenerate}
         disabled={noTypeSelected}
         variant="outline"
-        className="w-full"
+        className="w-full max-md:h-11"
       >
         Generate Password
       </Button>
