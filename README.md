@@ -50,6 +50,24 @@ names (not encrypted), encrypted blobs, and timestamps.
     are removed on the next sign-in;
   - logging out removes every stored key.
 
+### Security headers
+
+- **Content-Security-Policy** (set per request in `src/proxy.ts`): scripts
+  run only with that request's random nonce (`'strict-dynamic'`, no
+  `'unsafe-inline'`), so injected markup cannot execute code. Next.js adds
+  the nonce to its own scripts, which requires every page to render per
+  request (`dynamic = "force-dynamic"` in the root layout); the pages are
+  small client shells, so the cost is negligible. Styles allow
+  `'unsafe-inline'` because React and Radix UI render style attributes;
+  injected CSS cannot run code. Also `object-src 'none'`,
+  `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'none'`, and
+  `upgrade-insecure-requests` in production.
+- `next.config.ts` adds `X-Content-Type-Options: nosniff`,
+  `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a restrictive
+  `Permissions-Policy`, and in production
+  `Strict-Transport-Security: max-age=63072000; includeSubDomains`. Serve
+  production only over HTTPS.
+
 ### Threat model in plain words
 
 Protected against:
