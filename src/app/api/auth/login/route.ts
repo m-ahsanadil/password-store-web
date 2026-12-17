@@ -14,6 +14,22 @@ const AUTH_HASH_MAX_LENGTH = 128;
 const DECOY_BCRYPT_HASH =
   "$2b$12$M2i1MNBoiYkU2nuNKG3DAeyGl4cHNnQQ.zYUyT2DBTMv3CmGIzh3O";
 
+/**
+ * The single response for every failed login: unknown email, inactive
+ * account, wrong auth hash and locked account all look the same, so the
+ * endpoint cannot be used to learn which emails exist or are locked.
+ */
+function loginFailed() {
+  return NextResponse.json(
+    {
+      success: false,
+      error:
+        "Invalid email or password. After 5 failed attempts, sign-in is paused for 15 minutes.",
+    },
+    { status: 401 }
+  );
+}
+
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
@@ -39,61 +55,39 @@ export async function POST(request: NextRequest) {
 
     if (!user || !user.isActive) {
       await bcryptjs.compare(authHash, DECOY_BCRYPT_HASH);
-      return NextResponse.json(
-        { success: false, error: "Invalid email or password" },
-        { status: 401 }
-      );
+      return loginFailed();
     }
 
-    // Check if account is locked
-    if (
-      user.lockedUntil &&
-      new Date(user.lockedUntil).getTime() > Date.now()
-    ) {
-      const minutesLeft = Math.ceil(
-        (new Date(user.lockedUntil).getTime() - Date.now()) / 60000
-      );
-      return NextResponse.json(
-        {
-          success: false,
-          error: `Account locked. Try again in ${minutesLeft} minutes`,
-        },
-        { status: 423 }
-      );
-    }
-
-    // Verify auth hash
+    // Always run bcrypt, even while locked, so a lock is not visible in
+    // the response or its timing.
     const isValid = await bcryptjs.compare(authHash, user.masterPasswordHash);
 
+    const isLocked =
+      user.lockedUntil !== null &&
+      new Date(user.lockedUntil).getTime() > Date.now();
+
+    if (isLocked) {
+      // Attempts during a lock are neither counted nor extend the lock.
+      return loginFailed();
+    }
+
     if (!isValid) {
-      const newAttempts = user.failedLoginAttempts + 1;
-      const updateData: { failedLoginAttempts: number; lockedUntil?: Date } = {
-        failedLoginAttempts: newAttempts,
-      };
-
-      if (newAttempts >= MAX_FAILED_ATTEMPTS) {
-        updateData.lockedUntil = new Date(Date.now() + LOCK_DURATION_MS);
-      }
-
-      await prisma.user.update({
+      // Atomic increment: parallel wrong attempts cannot overwrite each
+      // other's count and slip past the limit.
+      const updated = await prisma.user.update({
         where: { id: user.id },
-        data: updateData,
+        data: { failedLoginAttempts: { increment: 1 } },
+        select: { failedLoginAttempts: true },
       });
 
-      if (newAttempts >= MAX_FAILED_ATTEMPTS) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: "Account locked. Try again in 15 minutes",
-          },
-          { status: 423 }
-        );
+      if (updated.failedLoginAttempts >= MAX_FAILED_ATTEMPTS) {
+        await prisma.user.update({
+          where: { id: user.id },
+          data: { lockedUntil: new Date(Date.now() + LOCK_DURATION_MS) },
+        });
       }
 
-      return NextResponse.json(
-        { success: false, error: "Invalid email or password" },
-        { status: 401 }
-      );
+      return loginFailed();
     }
 
     // Reset failed attempts and update last login

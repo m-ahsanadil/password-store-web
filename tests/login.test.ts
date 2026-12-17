@@ -104,3 +104,88 @@ describe("POST /api/auth/login enumeration", () => {
     expect(setAuthCookie).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("POST /api/auth/login lockout", () => {
+  // Minimal stateful stand-in for the users row; applies Prisma-style
+  // atomic increments so the route's update logic is exercised.
+  let row: ReturnType<typeof user>;
+
+  beforeEach(() => {
+    row = user();
+    prisma.user.findUnique.mockImplementation(async () => ({ ...row }));
+    prisma.user.update.mockImplementation(async ({ data }) => {
+      for (const [key, value] of Object.entries(data)) {
+        const current = row as unknown as Record<string, unknown>;
+        if (value && typeof value === "object" && "increment" in value) {
+          current[key] = (current[key] as number) + (value.increment as number);
+        } else {
+          current[key] = value;
+        }
+      }
+      return { ...row };
+    });
+  });
+
+  async function unknownEmailResponse() {
+    prisma.user.findUnique.mockResolvedValueOnce(null);
+    return login({ email: "nobody@example.com", authHash: "bad" });
+  }
+
+  it("locks after 5 failures without revealing it in the response", async () => {
+    const baseline = await unknownEmailResponse();
+    const responses = [];
+    for (let i = 0; i < 5; i++) {
+      responses.push(await login({ email: "known@example.com", authHash: "bad" }));
+    }
+
+    expect(row.failedLoginAttempts).toBe(5);
+    expect(row.lockedUntil).toBeInstanceOf(Date);
+    for (const res of responses) {
+      expect(res).toEqual(baseline);
+    }
+  });
+
+  it("answers a locked account like an unknown email, even with the right hash", async () => {
+    row.failedLoginAttempts = 5;
+    row.lockedUntil = new Date(Date.now() + 10 * 60 * 1000) as never;
+    const baseline = await unknownEmailResponse();
+    const compare = vi.spyOn(bcryptjs, "compare");
+
+    const res = await login({ email: "known@example.com", authHash: GOOD_HASH });
+
+    expect(res).toEqual(baseline);
+    expect(compare).toHaveBeenCalledTimes(1);
+    expect(setAuthCookie).not.toHaveBeenCalled();
+  });
+
+  it("does not count attempts against an already locked account", async () => {
+    row.failedLoginAttempts = 5;
+    row.lockedUntil = new Date(Date.now() + 10 * 60 * 1000) as never;
+
+    await login({ email: "known@example.com", authHash: "bad" });
+
+    expect(prisma.user.update).not.toHaveBeenCalled();
+  });
+
+  it("counts failures with an atomic increment", async () => {
+    await login({ email: "known@example.com", authHash: "bad" });
+
+    expect(prisma.user.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "user-1" },
+        data: { failedLoginAttempts: { increment: 1 } },
+      })
+    );
+  });
+
+  it("lets the user in once the lock has expired", async () => {
+    row.failedLoginAttempts = 5;
+    row.lockedUntil = new Date(Date.now() - 1000) as never;
+
+    const res = await login({ email: "known@example.com", authHash: GOOD_HASH });
+
+    expect(res.status).toBe(200);
+    expect(row.failedLoginAttempts).toBe(0);
+    expect(row.lockedUntil).toBeNull();
+  });
+});
