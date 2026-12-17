@@ -186,6 +186,7 @@ export default function DashboardPage() {
         {/* Search and Create */}
         <div className="mb-6 flex items-center gap-4">
           <Input
+            aria-label="Search vaults"
             placeholder="Search vaults..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}

@@ -435,6 +435,7 @@ export default function VaultDetailPage() {
           }`}
         >
           <Input
+            aria-label="Search credentials"
             placeholder="Search credentials..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
