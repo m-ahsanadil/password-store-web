@@ -135,9 +135,17 @@ Requirements: Node.js 22.12+ or 24+, PostgreSQL.
 npm ci
 cp .env.example .env   # then replace every value
 npx prisma generate
-npx prisma db push      # creates the tables; the repo has no migration files yet
+npx prisma migrate deploy   # applies prisma/migrations to the database
 npm run dev
 ```
+
+Schema changes: edit `prisma/schema.prisma`, then run
+`npx prisma migrate dev --name <change>` against a development database and
+commit the new folder under `prisma/migrations`. `0_init` is the baseline
+that creates all tables. A database created earlier with `prisma db push`
+already has these tables; mark the baseline as applied there once with
+`npx prisma migrate resolve --applied 0_init` before the next
+`migrate deploy`.
 
 ### Environment variables
 
