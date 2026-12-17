@@ -66,6 +66,12 @@ const { db, prisma, auth } = vi.hoisted(() => {
       delete: vi.fn(async () => ({})),
     },
   };
+  // Interactive transactions run against the same fake; locking is
+  // covered separately in vault-delete.test.ts.
+  Object.assign(prisma, {
+    $queryRaw: vi.fn(async () => []),
+    $transaction: vi.fn(async (fn: (tx: typeof prisma) => unknown) => fn(prisma)),
+  });
   const auth = { current: null as null | { userId: string; email: string } };
   return { db, prisma, auth };
 });

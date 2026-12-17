@@ -17,33 +17,38 @@ export async function DELETE(
     }
 
     const { id } = await params;
+    const userId = user.userId;
 
-    // Verify vault belongs to user
-    const vault = await prisma.vault.findFirst({
-      where: { id, userId: user.userId },
+    // Check ownership, count and delete in one transaction that first locks
+    // the user's row, so two parallel deletes cannot both see "2 vaults" and
+    // leave the user with none. Concurrent deletes for one user serialize.
+    const outcome = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+
+      const vault = await tx.vault.findFirst({ where: { id, userId } });
+      if (!vault) return "not-found" as const;
+
+      const vaultCount = await tx.vault.count({ where: { userId } });
+      if (vaultCount <= 1) return "last-vault" as const;
+
+      // Delete vault (cascade deletes credentials)
+      await tx.vault.delete({ where: { id } });
+      return "deleted" as const;
     });
 
-    if (!vault) {
+    if (outcome === "not-found") {
       return NextResponse.json(
         { success: false, error: "Vault not found" },
         { status: 404 }
       );
     }
 
-    // Check if this is the last vault
-    const vaultCount = await prisma.vault.count({
-      where: { userId: user.userId },
-    });
-
-    if (vaultCount <= 1) {
+    if (outcome === "last-vault") {
       return NextResponse.json(
         { success: false, error: "At least one vault must exist" },
         { status: 400 }
       );
     }
-
-    // Delete vault (cascade deletes credentials)
-    await prisma.vault.delete({ where: { id } });
 
     return NextResponse.json({ success: true });
   } catch (error) {
