@@ -115,7 +115,25 @@ npm run dev
 | Name | Required | Example (fake) | Notes |
 | --- | --- | --- | --- |
 | `DATABASE_URL` | yes | `postgresql://username:password@localhost:5432/password_store_web` | Add `?sslmode=require` for hosted databases |
+| `DATABASE_CA_CERT` | no | `-----BEGIN CERTIFICATE-----...` | PEM certificate of the CA that signed the database server certificate |
+| `DATABASE_SSL_ALLOW_UNVERIFIED` | no | `true` | Local development only: skip certificate verification. Refused when `NODE_ENV=production` |
 | `JWT_SECRET` | yes | `FAKE-replace-with-output-of-openssl-rand-base64-48` | At least 32 bytes of randomness, e.g. `openssl rand -base64 48`. Also keys the fake salts for unknown emails |
+
+### Database TLS
+
+With `sslmode=require`, `verify-ca` or `verify-full` in `DATABASE_URL`, the
+connection uses TLS and **always verifies the server certificate**. Hosts
+signed by a public CA need nothing else. If your provider uses its own CA
+(many managed Postgres services publish a "CA certificate" download):
+
+1. Download the CA certificate (PEM, starts with `-----BEGIN CERTIFICATE-----`).
+2. Put its full content into `DATABASE_CA_CERT` (keep the line breaks; in a
+   hosting dashboard paste it as a multi-line value).
+
+Only for a local database with a self-signed certificate you may set
+`DATABASE_SSL_ALLOW_UNVERIFIED=true`. The app refuses this in production,
+because without verification anyone on the network path can impersonate
+the database.
 
 Never commit `.env`. The generated Prisma client (`src/generated/prisma`) is
 ignored by git and created by `npx prisma generate`.
