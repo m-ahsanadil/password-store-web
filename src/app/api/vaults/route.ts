@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getAuthenticatedUser } from "@/lib/auth";
+import { isBoundedString, VAULT_KEY_MAX_LENGTH } from "@/utils/validators";
 
 // GET /api/vaults — list all vaults for authenticated user
 export async function GET() {
@@ -54,7 +55,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { name, encryptedVaultKey } = body;
 
-    if (!name || !name.trim()) {
+    if (typeof name !== "string" || !name.trim()) {
       return NextResponse.json(
         { success: false, error: "Vault name is required" },
         { status: 400 }
@@ -71,6 +72,13 @@ export async function POST(request: NextRequest) {
     if (!encryptedVaultKey) {
       return NextResponse.json(
         { success: false, error: "Encrypted vault key is required" },
+        { status: 400 }
+      );
+    }
+
+    if (!isBoundedString(encryptedVaultKey, VAULT_KEY_MAX_LENGTH)) {
+      return NextResponse.json(
+        { success: false, error: "Encrypted vault key is invalid" },
         { status: 400 }
       );
     }

@@ -99,3 +99,20 @@ export function normalizeEmail(value: unknown): string | null {
   if (email.length === 0 || email.length > EMAIL_MAX_LENGTH) return null;
   return email;
 }
+
+// Upper bounds for opaque client-produced strings (base64). Real values are
+// far smaller; the limits only stop junk and storage abuse.
+export const AUTH_FIELD_MAX_LENGTH = 128; // auth hash, salts, recovery hash
+export const VAULT_KEY_MAX_LENGTH = 1024; // encrypted 32-byte vault key
+export const ENCRYPTED_FIELD_MAX_LENGTH = 200_000; // one credential field
+
+/**
+ * True when value is a string of at most maxLength UTF-16 units.
+ * Used for ciphertext and hash fields whose content the server never reads.
+ */
+export function isBoundedString(
+  value: unknown,
+  maxLength: number
+): value is string {
+  return typeof value === "string" && value.length <= maxLength;
+}

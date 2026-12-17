@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getAuthenticatedUser } from "@/lib/auth";
+import {
+  ENCRYPTED_FIELD_MAX_LENGTH,
+  isBoundedString,
+} from "@/utils/validators";
 
 // GET /api/vaults/[id]/credentials — list credentials in a vault
 export async function GET(
@@ -85,6 +89,20 @@ export async function POST(
     if (!encryptedPlatformName || !encryptedUsername || !encryptedPassword) {
       return NextResponse.json(
         { success: false, error: "Platform name, username, and password are required" },
+        { status: 400 }
+      );
+    }
+
+    const fields = [
+      encryptedPlatformName,
+      encryptedUsername,
+      encryptedPassword,
+      encryptedUrl ?? "",
+      encryptedNotes ?? "",
+    ];
+    if (!fields.every((f) => isBoundedString(f, ENCRYPTED_FIELD_MAX_LENGTH))) {
+      return NextResponse.json(
+        { success: false, error: "Credential fields are invalid" },
         { status: 400 }
       );
     }

@@ -2,12 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import bcryptjs from "bcryptjs";
 import { prisma } from "@/lib/db";
 import { createToken, setAuthCookie } from "@/lib/auth";
-import { normalizeEmail } from "@/utils/validators";
+import { AUTH_FIELD_MAX_LENGTH, normalizeEmail } from "@/utils/validators";
 
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCK_DURATION_MS = 15 * 60 * 1000; // 15 minutes
-// The client sends base64(32 bytes) = 44 chars; anything far longer is junk.
-const AUTH_HASH_MAX_LENGTH = 128;
 // bcrypt hash (cost 12, same as registration) of a random value nobody
 // knows. Compared against when the email is unknown so that path costs the
 // same time as a real one and does not reveal which emails exist.
@@ -40,7 +38,7 @@ export async function POST(request: NextRequest) {
       !email ||
       typeof authHash !== "string" ||
       authHash.length === 0 ||
-      authHash.length > AUTH_HASH_MAX_LENGTH
+      authHash.length > AUTH_FIELD_MAX_LENGTH
     ) {
       return NextResponse.json(
         { success: false, error: "Email and password are required" },

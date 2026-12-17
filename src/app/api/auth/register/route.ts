@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import bcryptjs from "bcryptjs";
 import { prisma } from "@/lib/db";
-import { validateEmail, validatePassword } from "@/utils/validators";
+import {
+  AUTH_FIELD_MAX_LENGTH,
+  EMAIL_MAX_LENGTH,
+  isBoundedString,
+  validateEmail,
+} from "@/utils/validators";
 
 const BCRYPT_ROUNDS = 12;
 
@@ -12,7 +17,10 @@ export async function POST(request: NextRequest) {
       body;
 
     // Validate email
-    const emailValidation = validateEmail(email);
+    const emailValidation =
+      typeof email === "string" && email.length <= EMAIL_MAX_LENGTH
+        ? validateEmail(email)
+        : { valid: false, errors: ["Enter a valid email"] };
     if (!emailValidation.valid) {
       return NextResponse.json(
         { success: false, error: emailValidation.errors[0] },
@@ -21,7 +29,12 @@ export async function POST(request: NextRequest) {
     }
 
     // Validate required fields
-    if (!authHash || !passwordSalt || !recoveryKeyHash || !recoveryKeySalt) {
+    const authFields = [authHash, passwordSalt, recoveryKeyHash, recoveryKeySalt];
+    if (
+      !authFields.every(
+        (field) => isBoundedString(field, AUTH_FIELD_MAX_LENGTH) && field !== ""
+      )
+    ) {
       return NextResponse.json(
         { success: false, error: "Missing required fields" },
         { status: 400 }
@@ -70,10 +83,8 @@ export async function POST(request: NextRequest) {
     );
   } catch (error) {
     console.error("Registration error:", error);
-    const message =
-      error instanceof Error ? error.message : "Internal server error";
     return NextResponse.json(
-      { success: false, error: message },
+      { success: false, error: "Internal server error" },
       { status: 500 }
     );
   }

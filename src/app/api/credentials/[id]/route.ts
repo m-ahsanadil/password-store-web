@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getAuthenticatedUser } from "@/lib/auth";
+import {
+  ENCRYPTED_FIELD_MAX_LENGTH,
+  isBoundedString,
+} from "@/utils/validators";
 
 // Helper: verify credential belongs to user
 async function verifyCredentialOwnership(credentialId: string, userId: string) {
@@ -88,6 +92,21 @@ export async function PUT(
       encryptedUrl,
       encryptedNotes,
     } = body;
+
+    // Absent fields are left unchanged; present ones must be strings.
+    const fields = [
+      encryptedPlatformName,
+      encryptedUsername,
+      encryptedPassword,
+      encryptedUrl,
+      encryptedNotes,
+    ].filter((f) => f !== undefined);
+    if (!fields.every((f) => isBoundedString(f, ENCRYPTED_FIELD_MAX_LENGTH))) {
+      return NextResponse.json(
+        { success: false, error: "Credential fields are invalid" },
+        { status: 400 }
+      );
+    }
 
     const updated = await prisma.credential.update({
       where: { id },
