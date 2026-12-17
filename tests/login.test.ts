@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import bcryptjs from "bcryptjs";
 
 const { prisma, setAuthCookie } = vi.hoisted(() => ({
-  prisma: { user: { findUnique: vi.fn(), update: vi.fn() } },
+  prisma: { user: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() } },
   setAuthCookie: vi.fn(),
 }));
 vi.mock("@/lib/db", () => ({ prisma }));
@@ -47,6 +47,7 @@ beforeEach(() => {
   vi.stubEnv("JWT_SECRET", FAKE_SECRET);
   prisma.user.findUnique.mockReset();
   prisma.user.update.mockReset();
+  prisma.user.updateMany.mockReset();
   prisma.user.update.mockImplementation(async ({ data }) => ({
     ...user(),
     failedLoginAttempts:
@@ -124,6 +125,19 @@ describe("POST /api/auth/login lockout", () => {
       }
       return { ...row };
     });
+    // Conditional update: applies only if every where-field still matches.
+    prisma.user.updateMany.mockImplementation(async ({ where, data }) => {
+      const current = row as unknown as Record<string, unknown>;
+      const matches = Object.entries(where).every(([key, value]) =>
+        value instanceof Date
+          ? current[key] instanceof Date &&
+            (current[key] as Date).getTime() === value.getTime()
+          : current[key] === value
+      );
+      if (!matches) return { count: 0 };
+      Object.assign(current, data);
+      return { count: 1 };
+    });
   });
 
   async function unknownEmailResponse() {
@@ -176,6 +190,29 @@ describe("POST /api/auth/login lockout", () => {
         data: { failedLoginAttempts: { increment: 1 } },
       })
     );
+  });
+
+  it("gives a fresh set of attempts once the lock has expired", async () => {
+    row.failedLoginAttempts = 5;
+    row.lockedUntil = new Date(Date.now() - 1000) as never;
+
+    await login({ email: "known@example.com", authHash: "bad" });
+
+    expect(row.failedLoginAttempts).toBe(1);
+    expect(row.lockedUntil).toBeNull();
+  });
+
+  it("locks again only after 5 new failures following an expired lock", async () => {
+    row.failedLoginAttempts = 5;
+    row.lockedUntil = new Date(Date.now() - 1000) as never;
+
+    for (let i = 0; i < 4; i++) {
+      await login({ email: "known@example.com", authHash: "bad" });
+    }
+    expect(row.lockedUntil).toBeNull();
+
+    await login({ email: "known@example.com", authHash: "bad" });
+    expect(row.lockedUntil).toBeInstanceOf(Date);
   });
 
   it("lets the user in once the lock has expired", async () => {

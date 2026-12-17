@@ -72,6 +72,16 @@ export async function POST(request: NextRequest) {
       return loginFailed();
     }
 
+    if (user.lockedUntil !== null) {
+      // The lock has expired: start a fresh set of attempts. Conditional on
+      // the observed lockedUntil, so parallel requests reset it only once and
+      // later failures keep counting through the atomic increment below.
+      await prisma.user.updateMany({
+        where: { id: user.id, lockedUntil: user.lockedUntil },
+        data: { failedLoginAttempts: 0, lockedUntil: null },
+      });
+    }
+
     if (!isValid) {
       // Atomic increment: parallel wrong attempts cannot overwrite each
       // other's count and slip past the limit.
