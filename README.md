@@ -40,6 +40,8 @@ names (not encrypted), encrypted blobs, and timestamps.
 - Login sets an `httpOnly`, `SameSite=Strict` cookie with a 24 h JWT (HS256,
   signed with `JWT_SECRET`). The app refuses to sign or verify tokens if
   `JWT_SECRET` is missing, shorter than 32 bytes, or a known placeholder.
+- Every API request also checks that the account still exists and is
+  active, so deactivating a user ends their sessions immediately.
 - The encryption key is stored as a non-extractable `CryptoKey` in
   IndexedDB. Only a random handle is kept in `sessionStorage`, so:
   - reloading a tab keeps you signed in;

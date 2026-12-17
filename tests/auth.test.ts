@@ -1,6 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SignJWT } from "jose";
 
+const { prisma, cookie } = vi.hoisted(() => ({
+  prisma: { user: { findUnique: vi.fn() } },
+  cookie: { value: undefined as string | undefined },
+}));
+vi.mock("@/lib/db", () => ({ prisma }));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: () => (cookie.value === undefined ? undefined : { value: cookie.value }),
+  }),
+}));
+
 // FAKE secret for tests only (>= 32 bytes).
 const FAKE_SECRET = "fake-test-jwt-secret-0123456789abcdef";
 
@@ -98,5 +109,50 @@ describe("JWT secret handling", () => {
     const { verifyToken } = await loadAuth(FAKE_SECRET);
     const token = await sign({ userId: 42, email: "a@example.com" }, FAKE_SECRET);
     await expect(verifyToken(token)).resolves.toBeNull();
+  });
+});
+
+describe("getAuthenticatedUser", () => {
+  async function withSession(account: { isActive: boolean } | null) {
+    const auth = await loadAuth(FAKE_SECRET);
+    cookie.value = await auth.createToken({
+      userId: "u1",
+      email: "a@example.com",
+    });
+    prisma.user.findUnique.mockReset();
+    prisma.user.findUnique.mockResolvedValue(account);
+    return auth;
+  }
+
+  it("returns the user for an active account", async () => {
+    const auth = await withSession({ isActive: true });
+    await expect(auth.getAuthenticatedUser()).resolves.toEqual({
+      userId: "u1",
+      email: "a@example.com",
+    });
+    expect(prisma.user.findUnique).toHaveBeenCalledWith({
+      where: { id: "u1" },
+      select: { isActive: true },
+    });
+  });
+
+  it("rejects a valid token of a deactivated account", async () => {
+    const auth = await withSession({ isActive: false });
+    await expect(auth.getAuthenticatedUser()).resolves.toBeNull();
+  });
+
+  it("rejects a valid token of a deleted account", async () => {
+    const auth = await withSession(null);
+    await expect(auth.getAuthenticatedUser()).resolves.toBeNull();
+  });
+
+  it("does not query the database without a valid token", async () => {
+    const auth = await loadAuth(FAKE_SECRET);
+    prisma.user.findUnique.mockReset();
+    cookie.value = "not-a-jwt";
+    await expect(auth.getAuthenticatedUser()).resolves.toBeNull();
+    cookie.value = undefined;
+    await expect(auth.getAuthenticatedUser()).resolves.toBeNull();
+    expect(prisma.user.findUnique).not.toHaveBeenCalled();
   });
 });

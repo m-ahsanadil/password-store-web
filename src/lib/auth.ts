@@ -1,5 +1,6 @@
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
+import { prisma } from "@/lib/db";
 
 const JWT_ALGORITHM = "HS256";
 const JWT_EXPIRATION = "24h";
@@ -103,10 +104,22 @@ export async function removeAuthCookie(): Promise<void> {
 }
 
 /**
- * Get authenticated user from request cookie
+ * Get authenticated user from request cookie.
+ * Every data route goes through here, so this is the one place that also
+ * rejects tokens of accounts that were deactivated or deleted after the
+ * token was issued (tokens otherwise stay valid for 24 h).
  */
 export async function getAuthenticatedUser(): Promise<JWTPayload | null> {
   const token = await getAuthCookie();
   if (!token) return null;
-  return verifyToken(token);
+  const payload = await verifyToken(token);
+  if (!payload) return null;
+
+  const account = await prisma.user.findUnique({
+    where: { id: payload.userId },
+    select: { isActive: true },
+  });
+  if (!account || !account.isActive) return null;
+
+  return payload;
 }
