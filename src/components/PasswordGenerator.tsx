@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,6 +18,9 @@ export function PasswordGenerator({ onSelect }: PasswordGeneratorProps) {
   const [symbols, setSymbols] = useState(true);
   const [generated, setGenerated] = useState("");
   const [copied, setCopied] = useState(false);
+  // Unique per instance: the add dialog and the edit form can both
+  // render a generator at the same time.
+  const lengthId = useId();
 
   function handleGenerate() {
     if (!uppercase && !lowercase && !numbers && !symbols) return;
@@ -52,8 +55,9 @@ export function PasswordGenerator({ onSelect }: PasswordGeneratorProps) {
       <h3 className="font-medium">Password Generator</h3>
 
       <div className="space-y-2">
-        <Label>Length: {length}</Label>
+        <Label htmlFor={lengthId}>Length: {length}</Label>
         <input
+          id={lengthId}
           type="range"
           min={8}
           max={64}
@@ -118,6 +122,7 @@ export function PasswordGenerator({ onSelect }: PasswordGeneratorProps) {
         <div className="space-y-2">
           <Input
             readOnly
+            aria-label="Generated password"
             value={generated}
             className="font-mono text-sm"
           />
