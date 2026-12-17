@@ -86,3 +86,16 @@ export function validateVaultName(name: string): ValidationResult {
 
   return { valid: errors.length === 0, errors };
 }
+
+export const EMAIL_MAX_LENGTH = 254;
+
+/**
+ * Normalize an untrusted email value for lookups (trim + lowercase).
+ * Returns null when the value is not a non-empty string within bounds.
+ */
+export function normalizeEmail(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const email = value.trim().toLowerCase();
+  if (email.length === 0 || email.length > EMAIL_MAX_LENGTH) return null;
+  return email;
+}

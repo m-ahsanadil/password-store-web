@@ -1,0 +1,106 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+import bcryptjs from "bcryptjs";
+
+const { prisma, setAuthCookie } = vi.hoisted(() => ({
+  prisma: { user: { findUnique: vi.fn(), update: vi.fn() } },
+  setAuthCookie: vi.fn(),
+}));
+vi.mock("@/lib/db", () => ({ prisma }));
+vi.mock("@/lib/auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/auth")>()),
+  setAuthCookie,
+}));
+
+import { POST } from "@/app/api/auth/login/route";
+
+// FAKE values for tests only. Cost 4 keeps the suite fast.
+const FAKE_SECRET = "fake-test-jwt-secret-0123456789abcdef";
+const GOOD_HASH = "fake-auth-hash-good";
+const STORED_HASH = bcryptjs.hashSync(GOOD_HASH, 4);
+
+function user(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "user-1",
+    email: "known@example.com",
+    masterPasswordHash: STORED_HASH,
+    passwordSalt: "AAECAwQFBgcICQoLDA0ODw==",
+    failedLoginAttempts: 0,
+    lockedUntil: null,
+    isActive: true,
+    ...overrides,
+  };
+}
+
+async function login(body: unknown) {
+  const res = await POST(
+    new NextRequest("http://localhost/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    })
+  );
+  return { status: res.status, json: await res.json() };
+}
+
+beforeEach(() => {
+  vi.stubEnv("JWT_SECRET", FAKE_SECRET);
+  prisma.user.findUnique.mockReset();
+  prisma.user.update.mockReset();
+  prisma.user.update.mockImplementation(async ({ data }) => ({
+    ...user(),
+    failedLoginAttempts:
+      typeof data.failedLoginAttempts === "object" ? 1 : data.failedLoginAttempts,
+  }));
+  setAuthCookie.mockReset();
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+describe("POST /api/auth/login enumeration", () => {
+  it("spends a bcrypt comparison even when the email is unknown", async () => {
+    prisma.user.findUnique.mockResolvedValue(null);
+    const compare = vi.spyOn(bcryptjs, "compare");
+
+    const res = await login({ email: "nobody@example.com", authHash: "x" });
+
+    expect(res.status).toBe(401);
+    expect(compare).toHaveBeenCalledTimes(1);
+  });
+
+  it("answers unknown, inactive and wrong-password alike", async () => {
+    prisma.user.findUnique.mockResolvedValueOnce(null);
+    const unknown = await login({ email: "nobody@example.com", authHash: "x" });
+
+    prisma.user.findUnique.mockResolvedValueOnce(user({ isActive: false }));
+    const inactive = await login({ email: "known@example.com", authHash: GOOD_HASH });
+
+    prisma.user.findUnique.mockResolvedValueOnce(user());
+    const wrong = await login({ email: "known@example.com", authHash: "bad" });
+
+    expect(inactive).toEqual(unknown);
+    expect(wrong).toEqual(unknown);
+  });
+
+  it.each([
+    [{}],
+    [{ email: 42, authHash: "x" }],
+    [{ email: "a@example.com", authHash: 42 }],
+    [{ email: "a@example.com", authHash: "x".repeat(1000) }],
+  ])("rejects invalid input #%# with 400", async (body) => {
+    const res = await login(body);
+    expect(res.status).toBe(400);
+    expect(prisma.user.findUnique).not.toHaveBeenCalled();
+  });
+
+  it("logs in with the right auth hash", async () => {
+    prisma.user.findUnique.mockResolvedValue(user());
+    const res = await login({ email: "Known@Example.com", authHash: GOOD_HASH });
+    expect(res.status).toBe(200);
+    expect(res.json.data.userId).toBe("user-1");
+    expect(setAuthCookie).toHaveBeenCalledTimes(1);
+  });
+});
