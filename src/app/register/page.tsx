@@ -96,10 +96,12 @@ export default function RegisterPage() {
   // Account created: be explicit that there is no way to recover it
   if (registered) {
     return (
-      <div className="flex min-h-screen items-center justify-center px-4">
+      <main className="flex min-h-screen items-center justify-center px-4">
         <Card className="w-full max-w-md">
           <CardHeader>
-            <CardTitle className="text-2xl">Account Created</CardTitle>
+            <CardTitle role="heading" aria-level={1} className="text-2xl">
+              Account Created
+            </CardTitle>
             <CardDescription>
               Your master password is the only way to decrypt your vaults. It
               cannot be reset or recovered, so store it somewhere safe, such
@@ -115,15 +117,17 @@ export default function RegisterPage() {
             </Button>
           </CardContent>
         </Card>
-      </div>
+      </main>
     );
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-4">
+    <main className="flex min-h-screen items-center justify-center px-4">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle className="text-2xl">Create Account</CardTitle>
+          <CardTitle role="heading" aria-level={1} className="text-2xl">
+            Create Account
+          </CardTitle>
           <CardDescription>
             Create a secure account to store your passwords
           </CardDescription>
@@ -198,6 +202,6 @@ export default function RegisterPage() {
           </form>
         </CardContent>
       </Card>
-    </div>
+    </main>
   );
 }

@@ -93,10 +93,12 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-4">
+    <main className="flex min-h-screen items-center justify-center px-4">
       <Card className="w-full max-w-md">
         <CardHeader>
-          <CardTitle className="text-2xl">Sign In</CardTitle>
+          <CardTitle role="heading" aria-level={1} className="text-2xl">
+            Sign In
+          </CardTitle>
           <CardDescription>
             Enter your master password to access your vault
           </CardDescription>
@@ -162,6 +164,6 @@ export default function LoginPage() {
           </form>
         </CardContent>
       </Card>
-    </div>
+    </main>
   );
 }
