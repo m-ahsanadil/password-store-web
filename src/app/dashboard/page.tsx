@@ -247,7 +247,7 @@ export default function DashboardPage() {
                 </CardHeader>
                 <CardContent>
                   <div className="flex justify-between items-center">
-                    <span className="text-xs text-gray-400">
+                    <span className="text-xs text-gray-500">
                       Created{" "}
                       {new Date(vault.createdAt).toLocaleDateString()}
                     </span>
